@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+target/
+*.jar
+*.log
+attendance.db
+attendance.db-*
+cloudflared.exe
+*.bak
+.DS_Store

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>جدول الحضور</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;padding:24px;background:#eef2f6;font-family:Arial,sans-serif;color:#182230}
+    .panel{max-width:900px;margin:auto;background:#fff;border-radius:18px;padding:24px;box-shadow:0 12px 36px rgba(15,23,42,.1)}
+    h1{margin:0 0 6px;font-size:26px}.sub{color:#667085;margin:0 0 16px;font-size:14px;line-height:1.7}
+    .bar{display:flex;gap:10px;align-items:center;margin-bottom:14px}input{padding:6px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:14px}
+    table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:11px 8px;text-align:right;border-bottom:1px solid #e5e7eb}
+    th{color:#667085;font-weight:600}td.t{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+    .tag{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+    .CHECKED_IN{background:#dcfce7;color:#166534}.ON_NETWORK_NOT_CHECKED_IN{background:#fef3c7;color:#92400e}.NOT_SEEN{background:#e5e7eb;color:#374151}
+    .scroll{overflow-x:auto}#status{margin-top:12px;font-size:13px;color:#667085}
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <h1>جدول الحضور</h1>
+    <p class="sub">
+      <b>ظهر على الشبكة</b> = أول مرة جهاز الموظف اتشاف فيها على الواي فاي النهارده.<br>
+      <b>آخر ظهور</b> = آخر مرة اتشاف فيها. <b>وقت التشيك</b> = وقت ما مسح الـ QR. (التوقيت: القاهرة)
+    </p>
+    <div class="bar"><label for="day">اليوم:</label><input type="date" id="day"></div>
+    <div class="scroll"><table>
+      <thead><tr><th>الاسم</th><th>ظهر على الشبكة</th><th>آخر ظهور</th><th>وقت التشيك</th><th>الحالة</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div id="status" aria-live="polite"></div>
+  </main>
+<script>
+  const rows = document.getElementById('rows');
+  const day = document.getElementById('day');
+  const labels = { CHECKED_IN: 'عمل تشيك', ON_NETWORK_NOT_CHECKED_IN: 'ظهر ولسه ماعملش تشيك', NOT_SEEN: 'لسه ماظهرش' };
+  function cell(text, cls) { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; return td; }
+  async function load() {
+    try {
+      const r = await fetch('/api/attendance-table' + (day.value ? '?date=' + encodeURIComponent(day.value) : ''), { cache: 'no-store' });
+      if (!r.ok) throw new Error('request failed');
+      const d = await r.json();
+      if (!day.value) day.value = d.date;
+      rows.textContent = '';
+      for (const x of d.employees) {
+        const tr = document.createElement('tr');
+        tr.append(cell(x.name), cell(x.first_seen || '—', 't'), cell(x.last_seen || '—', 't'), cell(x.check_in || '—', 't'));
+        const td = document.createElement('td'); const tag = document.createElement('span');
+        tag.className = 'tag ' + x.state; tag.textContent = labels[x.state]; td.append(tag); tr.append(td);
+        rows.append(tr);
+      }
+      document.getElementById('status').textContent = d.employees.length ? '' : 'مفيش موظفين متسجلين لسه.';
+    } catch (e) { document.getElementById('status').textContent = 'مش قادر أوصل للسيرفر.'; }
+  }
+  day.addEventListener('change', load);
+  load(); setInterval(load, 5000);
+</script>
+</body>
+</html>

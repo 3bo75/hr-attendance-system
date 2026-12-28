@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Employee Enrollment</title>
+</head>
+<body>
+    <h2>Employee Device Enrollment</h2>
+
+    <form action="/api/enroll"
+          method="POST"
+          enctype="application/x-www-form-urlencoded">
+
+        <label>Enrollment Code:</label>
+        <input type="text" name="code" required>
+
+        <button type="submit">Register Device</button>
+    </form>
+</body>
+</html>

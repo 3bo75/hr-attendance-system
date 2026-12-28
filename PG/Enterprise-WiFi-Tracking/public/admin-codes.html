@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Employee Registration Codes</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#eef2f6;font-family:Arial,sans-serif;color:#182230}
+    .panel{width:min(100%,560px);background:#fff;border-radius:22px;padding:28px;box-shadow:0 12px 36px rgba(15,23,42,.1)}
+    h1{margin:0 0 8px;font-size:clamp(24px,5vw,32px)}.sub{color:#667085;margin:0 0 20px;line-height:1.5}
+    form{display:grid;gap:8px;margin-top:18px}label{font-size:14px;font-weight:700}label span{font-weight:400;color:#667085}
+    input{width:100%;padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;background:#fff;color:#182230}
+    button{border:0;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:700;background:#17202a;color:#fff;cursor:pointer}
+    button:hover{background:#27364a}button:disabled{opacity:.6;cursor:not-allowed}.primary-button{margin-top:6px;background:#2563eb}.primary-button:hover{background:#1d4ed8}
+    .code-status{min-height:20px;margin:12px 0 0;font-size:13px}.code-status.error{color:#b42318}.code-status.success{color:#15803d}
+    .code-result{margin-top:14px;padding:16px;border:1px solid #bbf7d0;border-radius:12px;background:#f0fdf4}
+    .code-result[hidden]{display:none}.code-row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0 12px;flex-wrap:wrap}
+    #generated-code{padding:10px 12px;border-radius:8px;background:#fff;border:1px dashed #86efac;font-size:18px;font-weight:700;overflow-wrap:anywhere;user-select:all}
+    #code-expiry{margin:0 0 8px;font-size:13px;color:#166534}.hint{color:#667085;font-size:13px;line-height:1.5;margin-bottom:0}
+    .linked{margin-top:28px;padding-top:22px;border-top:1px solid #e2e8f0}.linked h2{margin:0 0 6px;font-size:20px}
+    .sync-line{font-size:13px;color:#475467;margin:0 0 12px;line-height:1.5}.sync-line.bad{color:#b42318}
+    .emp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;padding:12px 0;border-bottom:1px solid #e2e8f0}
+    .emp-row .nm{flex:1 1 100%;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+    .emp-row input{flex:1 1 130px;min-width:0;width:auto;margin:0;padding:8px 10px;font-size:14px}
+    .emp-row button{flex:0 0 auto;margin:0;width:auto;padding:8px 12px;font-size:13px;white-space:nowrap}
+    .problems{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fef3f2;border:1px solid #fecdca;font-size:12px;color:#7a271a;line-height:1.5}
+    .problems[hidden]{display:none}.small-btn{margin-top:8px;padding:8px 12px;font-size:13px}
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <section aria-labelledby="enrollment-title">
+      <h1 id="enrollment-title">Employee Registration Codes</h1>
+      <p class="sub">Generate a one-time code for an employee's first device registration.</p>
+      <form id="enrollment-form">
+        <label for="employee-name">Employee name</label>
+        <input id="employee-name" name="name" type="text" maxlength="100" autocomplete="name" required>
+        <label for="employee-ref">HR Machine ID <span>(the employee's ID in the HR system / fingerprint device)</span></label>
+        <input id="employee-ref" name="employeeRef" type="text" maxlength="100" required>
+        <button class="primary-button" id="generate-code" type="submit">Generate code</button>
+      </form>
+      <p class="code-status" id="code-status" role="status" aria-live="polite"></p>
+      <div class="code-result" id="code-result" hidden>
+        <label for="generated-code">Registration code</label>
+        <div class="code-row">
+          <code id="generated-code"></code>
+          <button id="copy-code" type="button">Copy code</button>
+        </div>
+        <p id="code-expiry"></p>
+        <p class="hint">Give this code only to the intended employee. It expires in 15 minutes and can be used once.</p>
+      </div>
+    </section>
+    <section class="linked" aria-labelledby="linked-title">
+      <h2 id="linked-title">Employees and HR link</h2>
+      <p class="sync-line" id="sync-line">Loading...</p>
+      <div id="linked-list"></div>
+      <div class="problems" id="sync-problems" hidden></div>
+      <button class="small-btn" id="retry-rejected" type="button" hidden>Retry rejected check-ins</button>
+    </section>
+  </main>
+<script>
+  let generatedCode = '';
+  const enrollmentForm = document.getElementById('enrollment-form');
+  const employeeName = document.getElementById('employee-name');
+  const employeeRef = document.getElementById('employee-ref');
+  const generateButton = document.getElementById('generate-code');
+  const codeStatus = document.getElementById('code-status');
+  const codeResult = document.getElementById('code-result');
+  const generatedCodeElement = document.getElementById('generated-code');
+  const codeExpiry = document.getElementById('code-expiry');
+  const copyButton = document.getElementById('copy-code');
+
+  enrollmentForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const name = employeeName.value.trim();
+    const reference = employeeRef.value.trim();
+    if (!name) {
+      codeStatus.textContent = 'Enter the employee name.';
+      codeStatus.className = 'code-status error';
+      employeeName.focus();
+      return;
+    }
+
+    generateButton.disabled = true;
+    codeStatus.textContent = 'Generating code...';
+    codeStatus.className = 'code-status';
+    codeResult.hidden = true;
+    try {
+      const response = await fetch('/api/enrollment-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, ...(reference ? { employeeRef: reference } : {}) })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not generate the registration code.');
+      generatedCode = data.code;
+      generatedCodeElement.textContent = data.code;
+      codeExpiry.textContent = `Expires: ${new Date(data.expiresAt).toLocaleString()}`;
+      codeResult.hidden = false;
+      codeStatus.textContent = 'Registration code generated successfully.';
+      codeStatus.className = 'code-status success';
+      copyButton.textContent = 'Copy code';
+      enrollmentForm.reset();
+      loadLinked();
+    } catch (error) {
+      generatedCode = '';
+      codeStatus.textContent = error.message || 'Could not generate the registration code.';
+      codeStatus.className = 'code-status error';
+    } finally {
+      generateButton.disabled = false;
+    }
+  });
+
+  copyButton.addEventListener('click', async () => {
+    if (!generatedCode) return;
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(generatedCode);
+      copyButton.textContent = 'Copied';
+      setTimeout(() => { copyButton.textContent = 'Copy code'; }, 2000);
+    } catch (error) {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(generatedCodeElement);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      codeStatus.textContent = 'Clipboard access is unavailable. The code has been selected for manual copying.';
+      codeStatus.className = 'code-status';
+    }
+  });
+
+  const syncLine = document.getElementById('sync-line');
+  const linkedList = document.getElementById('linked-list');
+  const problemsBox = document.getElementById('sync-problems');
+  const retryButton = document.getElementById('retry-rejected');
+
+  function setSyncLine(text, bad) {
+    syncLine.textContent = text;
+    syncLine.className = bad ? 'sync-line bad' : 'sync-line';
+  }
+
+  async function loadLinked() {
+    try {
+      const [usersRes, statusRes] = await Promise.all([fetch('/api/users'), fetch('/api/hr-sync/status')]);
+      if (!usersRes.ok || !statusRes.ok) throw new Error('Could not load data.');
+      const { users } = await usersRes.json();
+      const status = await statusRes.json();
+
+      if (!status.configured) {
+        setSyncLine('HR sync is OFF: QR_API_KEY is not set on this server, so check-ins are not sent to HR.', true);
+      } else {
+        setSyncLine(`HR sync is on. Sent: ${status.sent} | Waiting: ${status.pending} | Rejected: ${status.rejected}` +
+          (status.waitingForLink ? ` | Waiting for a Machine ID: ${status.waitingForLink}` : '') +
+          (status.presence && status.presence.error ? ` | Wi-Fi presence ERROR: ${status.presence.error}`
+            : status.presence && status.presence.lastPushAt ? ` | Wi-Fi presence last sent: ${new Date(status.presence.lastPushAt).toLocaleTimeString()}` : ''),
+          status.rejected > 0 || Boolean(status.presence && status.presence.error));
+      }
+
+      linkedList.replaceChildren();
+      if (!users.length) {
+        const empty = document.createElement('p');
+        empty.className = 'hint';
+        empty.textContent = 'No employees registered yet.';
+        linkedList.append(empty);
+      }
+      for (const user of users) {
+        const row = document.createElement('div');
+        row.className = 'emp-row';
+        const name = document.createElement('span');
+        name.className = 'nm';
+        name.textContent = user.name;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 100;
+        input.placeholder = 'HR Machine ID';
+        input.value = user.employee_ref || '';
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.textContent = 'Save';
+        save.addEventListener('click', async () => {
+          save.disabled = true;
+          try {
+            const response = await fetch(`/api/users/${user.id}/employee-ref`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ employeeRef: input.value.trim() })
+            });
+            if (!response.ok) throw new Error('Save failed.');
+            save.textContent = 'Saved';
+            setTimeout(() => { save.textContent = 'Save'; loadLinked(); }, 800);
+          } catch (error) {
+            save.textContent = 'Failed';
+          } finally {
+            save.disabled = false;
+          }
+        });
+        const pin = document.createElement('input');
+        pin.type = 'password';
+        pin.inputMode = 'numeric';
+        pin.maxLength = 12;
+        pin.placeholder = user.has_pin ? 'New PIN (set)' : 'PIN, 6-12 digits';
+        const savePin = document.createElement('button');
+        savePin.type = 'button';
+        savePin.textContent = 'Set PIN';
+        savePin.addEventListener('click', async () => {
+          savePin.disabled = true;
+          try {
+            const response = await fetch(`/api/users/${user.id}/pin`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ pin: pin.value.trim() })
+            });
+            if (!response.ok) throw new Error('PIN must be 6 to 12 digits.');
+            pin.value = '';
+            savePin.textContent = 'Saved';
+            setTimeout(() => { savePin.textContent = 'Set PIN'; loadLinked(); }, 800);
+          } catch (error) {
+            savePin.textContent = 'Need 6-12 digits';
+            setTimeout(() => { savePin.textContent = 'Set PIN'; }, 1800);
+          } finally {
+            savePin.disabled = false;
+          }
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', async () => {
+          if (!confirm(`Remove ${user.name} from the QR system? Their QR attendance records here will be deleted. This cannot be undone.`)) return;
+          remove.disabled = true;
+          try {
+            const response = await fetch(`/api/users/${user.id}`, { method: 'DELETE' });
+            if (!response.ok) throw new Error('Remove failed.');
+            loadLinked();
+          } catch (error) {
+            remove.textContent = 'Failed';
+            remove.disabled = false;
+          }
+        });
+        row.append(name, input, save, pin, savePin, remove);
+        linkedList.append(row);
+      }
+
+      problemsBox.replaceChildren();
+      problemsBox.hidden = status.problems.length === 0;
+      for (const problem of status.problems.slice(0, 8)) {
+        const line = document.createElement('div');
+        line.textContent = `${problem.name} (${problem.employee_ref || 'no ID'}) ${problem.punched_at}: ${problem.last_error || problem.status}`;
+        problemsBox.append(line);
+      }
+      retryButton.hidden = status.rejected === 0;
+    } catch (error) {
+      setSyncLine('Could not load HR sync status.', true);
+    }
+  }
+
+  retryButton.addEventListener('click', async () => {
+    retryButton.disabled = true;
+    try { await fetch('/api/hr-sync/retry', { method: 'POST' }); } finally { retryButton.disabled = false; }
+    loadLinked();
+  });
+  loadLinked();
+  setInterval(loadLinked, 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "qr-attendance-module",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Standalone QR attendance with automatic local-network device presence tracking",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4"
+  }
+}
